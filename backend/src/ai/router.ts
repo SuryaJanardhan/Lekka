@@ -12,8 +12,8 @@ export function chooseSkill(message: string): SkillId | undefined {
   if (/\b(insight|insights|decision|decisions|where did|main debits?|holding amount|financial habits?|improve|recommend|biggest|highest|most spent|where is my money|saving|savings|budget|net flow|net balance|balance|financial overview|financial summary|spending overview|spending summary|spending habits|finances? overview|finances? summary)\b/i.test(message)) return 'insights';
   if (/\b(review|uncategorized|uncategorised|pending|needs attention|attention)\b/i.test(message)) return 'review';
   if (/\b(rule|rules|categorization|categorisation)/i.test(message)) return 'rules';
-  if (/\b(find|search|look for|show.*(?:transactions?|payments?|receipts?|orders?)|payments? (?:to|from|at|for)|transaction history|history of)\b/i.test(message)) return 'search';
-  if (/\b(spend|spending|spent|total|cash|upi|income|credit|debit)\b/i.test(message)) return 'spending';
+  if (/\b(find|search|look for|list|any payments?|were there any|show.*(?:transactions?|payments?|receipts?|orders?|expenses?)|payments? (?:to|from|at|for)|transactions? (?:to|from|at|for|with)|history of)\b/i.test(message) || (!/\bhow\s+much\b/i.test(message) && /\b(?:did i pay|have i paid)\b/i.test(message))) return 'search';
+  if (/\b(spend|spending|spent|expenses?|paid|pay|total|cash|upi|income|credit|credits|debit|debits|cost)\b/i.test(message)) return 'spending';
   return undefined;
 }
 
@@ -31,17 +31,18 @@ export function buildRequest(skill: SkillId, message: string, categories: string
     term = quoted.trim();
   } else if (['spending', 'compare'].includes(skill) && !category) {
     const isExplicit = /(?:^|\s)@spending\b/i.test(message);
-    const nonMerchants = /^(?:me|us|them|this|that|these|those|month|week|year|today|yesterday|quarter|cash|online|upi|card|friend|paid|credit|credits|debit|debits|income|spending|spend|spent|overview|summary|breakdown|all|everything|details|insights?|stats|statistics|food|travel|shopping|entertainment|bills?|utilities|groceries|health|medical|balance|total|totals|average|general|any|recent|current|money|finances?)$/i;
-    const cleanText = stripPeriods(text).replace(/\b(?:last|this|next)\s+(?:month|week|year|quarter|day)\b/gi, '').trim();
-    const targetMatch = /\b(?:on|at|for|to|from)\s+([a-zA-Z0-9&'._-]+(?:\s+[a-zA-Z0-9&'._-]+)?)/i.exec(cleanText);
+    const nonMerchants = /^(?:me|us|them|this|that|these|those|month|week|year|today|yesterday|quarter|cash|online|upi|card|friend|paid|credit|credits|debit|debits|income|spending|spend|spent|expense|expenses|overview|summary|breakdown|all|everything|details|insights?|stats|statistics|food|travel|shopping|entertainment|bills?|utilities|groceries|health|medical|balance|total|totals|average|general|any|recent|current|money|finances?)$/i;
+    const cleanText = stripPeriods(text).replace(/\b(?:last|this|next)\s+(?:month|week|year|quarter|day)\b/gi, '').replace(/[?!.,;:]+$/g, '').trim();
+    const targetMatch = /\b(?:on|at|for|to|from)\s+([a-zA-Z0-9&'._-]+(?:\s+[a-zA-Z0-9&'._-]+){0,2})/i.exec(cleanText);
     const prefixMatch = /^([a-zA-Z0-9&'._-]+)\s+(?:spending|spend|spent|expenses?|charges?|purchases?|orders?|rides?|total)\b/i.exec(cleanText);
 
     if (targetMatch) {
       let candidate = targetMatch[1].trim().replace(/[?!.,;:]+$/, '');
       const parts = candidate.split(/\s+/);
-      if (parts.length > 1 && /^(?:and|or|in|with|by|of|this|last|today|yesterday|page|the|a|an|my)$/i.test(parts[1])) {
-        candidate = parts[0];
+      while (parts.length > 1 && /^(?:and|or|in|with|by|of|this|last|today|yesterday|page|the|a|an|my)$/i.test(parts[parts.length - 1])) {
+        parts.pop();
       }
+      candidate = parts.join(' ');
       if (!nonMerchants.test(candidate)) {
         term = candidate;
       }
@@ -62,11 +63,12 @@ export function buildRequest(skill: SkillId, message: string, categories: string
   if (skill === 'search') {
     const explicit = /(?:^|\s)@search\b/i.test(message);
     let extracted = quoted || stripPeriods(text.replace(/\bpage\s+\d+\b/gi, ''))
+      .replace(/[?!.,;:]+$/g, '')
       .replace(/\b(?:debits?|credits?|income)\b/gi, '')
-      .replace(/^(?:find|search(?: for)?|show(?: me)?|look for)\s+/i, '')
+      .replace(/^(?:did\s+i\s+pay|have\s+i\s+paid|were\s+there\s+any|any|list|get|check|find|search(?:\s+for)?|show(?:\s+me)?|look\s+for)\s+/i, '')
       .replace(/^(?:the|my|all|recent|latest)\s+/i, '')
-      .replace(/^(?:transactions?|payments?|receipts?|orders?)\s*(?:(?:to|from|at|for|with)\s+)?/i, '')
-      .replace(/\s+(?:transactions?|payments?|receipts?|orders?)$/i, '')
+      .replace(/^(?:transactions?|payments?|receipts?|orders?|expenses?)\s*(?:(?:to|from|at|for|with)\s+)?/i, '')
+      .replace(/\s+(?:transactions?|payments?|receipts?|orders?|expenses?)$/i, '')
       .replace(/^(?:to|from|at|for|with)\s+/i, '')
       .trim();
     if (!explicit && /^(?:the|my|all|recent|latest)?\s*$/i.test(extracted)) extracted = '';

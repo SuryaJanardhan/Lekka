@@ -21,12 +21,22 @@ export class ChatController {
         data: {
           reply: result.reply,
           toolUsed: result.toolUsed || null,
+          aiCalls: result.aiCalls ?? 0,
           context: 'context' in result ? result.context : null
         }
       });
     } catch (error: any) {
-      console.error('[Chat] Request failed', { status: error.status || 500 });
-      res.status(error.status >= 400 && error.status <= 599 ? error.status : 500).json({ success: false, error: error.message || 'AI request failed' });
+      const status = error.status >= 400 && error.status <= 599 ? error.status : 500;
+      console.error('[Chat] Request failed', { status, code: error.code, retryAfter: error.retryAfter });
+      if (status === 429 && error.retryAfter) {
+        res.setHeader('Retry-After', String(error.retryAfter));
+      }
+      res.status(status).json({
+        success: false,
+        error: error.message || 'AI request failed',
+        ...(error.code ? { code: error.code } : {}),
+        ...(error.retryAfter !== undefined ? { retryAfter: error.retryAfter } : {})
+      });
     }
   }
 

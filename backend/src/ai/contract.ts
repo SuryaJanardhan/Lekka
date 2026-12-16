@@ -7,7 +7,9 @@ export interface SkillRequest {
   direction: Flow; mode?: 'UPI' | 'CASH' | 'CARD' | 'FRIEND_PAID' | 'ONLINE'; term?: string; page: number; view?: 'modes' | 'overview';
 }
 export const PAGE_SIZE = 3;
-export function aiError(message: string, status = 400) { return Object.assign(new Error(message), { status }); }
+export function aiError(message: string, status = 400, code?: string, retryAfter?: number) {
+  return Object.assign(new Error(message), { status, ...(code ? { code } : {}), ...(retryAfter !== undefined ? { retryAfter } : {}) });
+}
 export const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export function validateRequest(value: SkillRequest): SkillRequest {

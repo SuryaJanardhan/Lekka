@@ -97,4 +97,54 @@ test('why follow-ups reuse the prior ledger filters and explain only freshly cal
   assert.equal(followup.toolUsed, 'spending');
   assert.match(followup.reply, /Food is higher/);
   assert.match(prompt, /INR 600\.00/);
+  assert.match(prompt, /Avg debit: INR 120\.00/);
+});
+
+test('insights and explanation deferrals distinguish rate-limit budgets, cooldowns, and upstream errors', async t => {
+  t.mock.method(ReadGateway.prototype, 'categories', async () => [{ name: 'Food' }] as any);
+  t.mock.method(ReadGateway.prototype, 'execute', async (request: any) => ({
+    kind: 'summary', period: request.range, debitPaise: 50000, creditPaise: 0, count: 2, debitCount: 2, creditCount: 0,
+    modes: [], topCategories: [{ name: 'Food', debitPaise: 50000, count: 2 }], largestDebit: { title: 'Cafe', paise: 30000 }
+  }));
+
+  t.mock.method(AiProvider, 'complete', async () => { throw Object.assign(new Error('Busy'), { status: 429, code: 'AI_BUDGET_MINUTE', retryAfter: 18 }); });
+  const minuteLimited = await ChatService.processChatMessage({ sessionId: 'defer-min', userMessage: '@insights this month' });
+  assert.match(minuteLimited.reply, /per-minute rate\/token budget \(retry in ~18s\)/);
+
+  t.mock.method(AiProvider, 'complete', async () => { throw Object.assign(new Error('Cooldown'), { status: 429, code: 'AI_COOLDOWN', retryAfter: 45 }); });
+  const cooledDown = await ChatService.processChatMessage({ sessionId: 'defer-cool', userMessage: 'Explain @spending Food this month' });
+  assert.match(cooledDown.reply, /provider cools down \(retry in ~45s\)/);
+  assert.match(cooledDown.reply, /INR 500\.00/);
+
+  t.mock.method(AiProvider, 'complete', async () => { throw Object.assign(new Error('Upstream'), { status: 502, code: 'AI_UPSTREAM_ERROR' }); });
+  const upstreamFailed = await ChatService.processChatMessage({ sessionId: 'defer-502', userMessage: '@insights this month' });
+  assert.match(upstreamFailed.reply, /upstream provider error/);
+});
+
+test('category-only natural questions auto-route to spending and 5-category insights stay within the 800-byte prompt budget', async t => {
+  t.mock.method(ReadGateway.prototype, 'categories', async () => [{ name: 'Food' }, { name: 'Travel' }] as any);
+  t.mock.method(ReadGateway.prototype, 'execute', async (request: any) => ({
+    kind: 'summary', period: request.range, debitPaise: 120000, creditPaise: 10000, count: 8, debitCount: 7, creditCount: 1,
+    modes: [], topCategories: [
+      { name: 'Food', debitPaise: 40000, count: 3 },
+      { name: 'Travel', debitPaise: 30000, count: 2 },
+      { name: 'Shopping', debitPaise: 25000, count: 1 },
+      { name: 'Bills', debitPaise: 15000, count: 1 },
+      { name: 'Other', debitPaise: 10000, count: 1 }
+    ]
+  }));
+  let calls = 0;
+  t.mock.method(AiProvider, 'complete', async (request: any) => {
+    calls++;
+    assert.ok(Buffer.byteLength(JSON.stringify(request.messages), 'utf8') + 96 <= 800);
+    return { choices: [{ message: { content: 'Food and Travel lead spending.' } }] } as any;
+  });
+
+  const catRes = await ChatService.processChatMessage({ sessionId: 'cat-auto', userMessage: 'How is Food looking this month?' });
+  assert.equal(catRes.toolUsed, 'spending');
+  assert.match(catRes.reply, /1,200\.00/);
+
+  const insightsRes = await ChatService.processChatMessage({ sessionId: 'insights-5cat', userMessage: '@insights this month and what should I cut back on?' });
+  assert.equal(calls, 2);
+  assert.match(insightsRes.reply, /AI observations:\nFood and Travel lead spending\./);
 });

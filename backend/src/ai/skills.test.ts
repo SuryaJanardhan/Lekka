@@ -4,7 +4,7 @@ import { namedPeriod, parsePeriods } from './periods';
 import { buildRequest, chooseSkill } from './router';
 import { validateRequest } from './contract';
 import { detectWatchFindings } from './watchDetection';
-import { inputUpperBound } from './provider';
+import { inputUpperBound, parseResetSeconds } from './provider';
 const now = new Date('2026-10-30T02:00:00Z');
 
 test('skill periods use IST boundaries across month and year transitions', () => {
@@ -73,4 +73,22 @@ test('growth flags are scoped to their comparison windows', () => {
   const first = detectWatchFindings({ ...data, windowKey: '2026-10-01' });
   const later = detectWatchFindings({ ...data, windowKey: '2026-10-15' });
   assert.equal(first.length, 1); assert.notEqual(first[0].id, later[0].id);
+});
+
+test('parseResetSeconds handles numeric and Groq duration header formats', () => {
+  assert.equal(parseResetSeconds('15'), 15);
+  assert.equal(parseResetSeconds('12.2'), 13);
+  assert.equal(parseResetSeconds('12s'), 12);
+  assert.equal(parseResetSeconds('1m30s'), 90);
+  assert.equal(parseResetSeconds('500ms'), 1);
+  assert.equal(parseResetSeconds(''), undefined);
+  assert.equal(parseResetSeconds(undefined), undefined);
+});
+
+test('natural merchant, payment, and expense queries route to exact search/spending terms', () => {
+  assert.equal(chooseSkill('Did I pay Swiggy last month?'), 'search');
+  assert.equal(buildRequest('search', 'Did I pay Swiggy last month?', [], now).term, 'Swiggy');
+  assert.equal(chooseSkill('How much did I pay Zomato?'), 'spending');
+  assert.equal(buildRequest('spending', 'Swiggy expenses this month', [], now).term, 'Swiggy');
+  assert.equal(buildRequest('spending', 'How much did I spend at Blue Tokai Coffee?', [], now).term, 'Blue Tokai Coffee');
 });
