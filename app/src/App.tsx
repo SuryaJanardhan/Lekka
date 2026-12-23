@@ -714,8 +714,8 @@ export function App() {
     }
   };
 
-  const askAssistant = async (preset?: string) => {
-    const message = (preset || chatInput).trim();
+  const askAssistant = async () => {
+    const message = chatInput.trim();
     if (!message || chatLoading) return;
     if (message.length > 240) { setToast('Keep the question under 240 characters for the small AI budget'); return; }
 
@@ -856,11 +856,11 @@ export function App() {
 
         {tab === 'ai' && (
           <section className="ai-conversation">
-            <div className="section-title">
+            <div className="section-title conversation-header">
               <h2>Ask AI</h2>
               <div className="top-actions">
                 <button className="icon-button" title="Chat history" aria-label="Chat history" aria-expanded={chatHistoryOpen} onClick={() => setChatHistoryOpen((open) => !open)}><History size={18} /></button>
-                <button className="icon-button" title="New chat" aria-label="New chat" disabled={chatLoading} onClick={() => { setConversationId(newConversationId()); setChatInput(''); setChatHistoryOpen(false); }}><Plus size={18} /></button>
+                <button className="new-chat-button" disabled={chatLoading} onClick={() => { setConversationId(newConversationId()); setChatInput(''); setChatHistoryOpen(false); }}><Plus size={17} />New chat</button>
               </div>
             </div>
             {chatHistoryOpen && <div className="conversation-history">
@@ -870,13 +870,18 @@ export function App() {
                 <button disabled={chatLoading} className="icon-button danger" title="Delete conversation" aria-label={`Delete ${item.title}`} onClick={() => { if (!window.confirm('Delete this conversation?')) return; setConversations((previous) => previous.filter((chat) => chat.id !== item.id)); if (item.id === conversationId) setConversationId(newConversationId()); }}><Trash2 size={16} /></button>
               </div>)}
             </div>}
-            {chatMessages.length === 0 && <div className="chip-row">
-              {['Spend this month?', 'Cash vs online?', 'Pending reviews?'].map((prompt) => (
-                <button className="chip" key={prompt} onClick={() => askAssistant(prompt)}>{prompt}</button>
-              ))}
-            </div>}
-            <div className="chat-log conversation-messages" ref={chatLog}>
-              {chatMessages.length === 0 ? <div className="empty-state small">Ask about your ledger</div> : chatMessages.map((message, index) => (
+            <div className="chat-log conversation-messages" ref={chatLog} role="log" aria-label="Chat messages">
+              {chatMessages.length === 0 ? <div className="conversation-start">
+                <h3>Ask about your ledger</h3>
+                <div className="conversation-prompts">
+                  {['How much did I spend this month?', 'How does this month compare to last month?', 'What needs review?'].map(prompt => (
+                    <button key={prompt} disabled={Boolean(chatInput.trim()) || chatLoading} onClick={() => {
+                      setChatInput(prompt);
+                      chatComposer.current?.focus();
+                    }}>{prompt}<ChevronRight size={16} aria-hidden="true" /></button>
+                  ))}
+                </div>
+              </div> : chatMessages.map((message, index) => (
                 <AssistantMessage key={`${message.role}-${index}`} message={message} />
               ))}
               {chatLoading && <TypingDots />}
@@ -1104,6 +1109,8 @@ function SectionTitle({ title, action, onAction }: { title: string; action?: str
 }
 
 function AssistantMessage({ message }: { message: ChatMessage }) {
+  if (message.role === 'user') return <div className="chat-message user">{message.content}</div>;
+
   const renderInline = (text: string) => {
     const parts = text.split(/(\*\*[^*]+\*\*)/g);
     return parts.map((part, index) => {
@@ -1116,21 +1123,20 @@ function AssistantMessage({ message }: { message: ChatMessage }) {
 
   return (
     <div className={`chat-message ${message.role}`}>
-      {message.content
-        .replace(/\*\*/g, '**')
-        .split('\n')
-        .map((line, index) => {
-          const clean = line.trim().replace(/^[-*]\s+/, '');
-          if (!clean) return null;
-          return <p key={`${message.role}-line-${index}`}>{renderInline(clean)}</p>;
-        })}
+      {message.content.trim().split(/\n\s*\n/).map((paragraph, index) => (
+        <div className="reply-block" key={index}>
+          {paragraph.split(/\n/).map((line, lineIndex) => (
+            <p key={lineIndex}>{renderInline(line.trim())}</p>
+          ))}
+        </div>
+      ))}
     </div>
   );
 }
 
 function TypingDots() {
   return (
-    <div className="chat-message assistant typing" aria-label="AI is thinking">
+    <div className="chat-message assistant typing" role="status" aria-label="AI is thinking">
       <i />
       <i />
       <i />

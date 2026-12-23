@@ -22,10 +22,16 @@ export function AiReference({ api, onChoose }: { api: ApiClient; onChoose: (text
       {error && <p role="alert">{error}</p>}
       {status && <dl className="ai-budget">
         <div><dt>Read-only connection</dt><dd>{status.readReady ? 'Verified' : 'Setup needed'}</dd></div>
-        <div><dt>Requests reserved today</dt><dd>{status.dailyCalls} / {status.limits.dailyCalls}</dd></div>
-        <div><dt>Model calls per minute</dt><dd>At most {status.limits.minuteCalls}</dd></div>
+        <div><dt>Daily requests</dt><dd>{status.dailyCalls} / {status.limits.dailyCalls}</dd></div>
+        <div><dt>Daily tokens</dt><dd>{(status.dailyReservedTokens ?? 0).toLocaleString()} / {(status.limits.dailyTokens ?? 80000).toLocaleString()}</dd></div>
+        <div><dt>Minute requests</dt><dd>{status.minuteCalls ?? 0} / {status.limits.minuteCalls}</dd></div>
+        <div><dt>Minute tokens</dt><dd>{(status.minuteReservedTokens ?? 0).toLocaleString()} / {(status.limits.minuteTokens ?? 6000).toLocaleString()}</dd></div>
         <div><dt>Chat input / answer cap</dt><dd>{status.limits.input} / {status.limits.output} tokens</dd></div>
-        <div><dt>Distinct configured keys</dt><dd>{status.keyCount}</dd></div>
+        <div><dt>Active Groq keys</dt><dd>{status.activeKeyCount ?? status.keyCount} / {status.keyCount}</dd></div>
+        {status.cooldownRetryAfter > 0 && <div><dt>Provider cooldown</dt><dd>Retry in ~{status.cooldownRetryAfter}s</dd></div>}
+        {status.lastUsage && (status.lastUsage.remainingTokens !== undefined || status.lastUsage.remainingRequests !== undefined) && (
+          <div><dt>Upstream remaining</dt><dd>{status.lastUsage.remainingRequests ?? '—'} reqs · {status.lastUsage.remainingTokens ?? '—'} tok</dd></div>
+        )}
       </dl>}
       {status?.setupError && <p className="ai-setup-error">{status.setupError}</p>}
       <dl className="ai-skill-reference">{aiCatalog.map(skill => <div key={skill.id}>

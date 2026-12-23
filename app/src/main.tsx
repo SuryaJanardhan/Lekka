@@ -1,7 +1,15 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { Capacitor } from '@capacitor/core';
+import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { App } from './App';
 import './index.css';
+
+if (Capacitor.isNativePlatform()) {
+  CapacitorUpdater.notifyAppReady().catch((err) => {
+    console.warn('CapacitorUpdater.notifyAppReady error:', err);
+  });
+}
 
 // Register Service Worker for Android Push Notifications
 if ('serviceWorker' in navigator) {

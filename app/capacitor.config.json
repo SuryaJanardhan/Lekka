@@ -12,6 +12,9 @@
     },
     "Keyboard": {
       "resize": "none"
+    },
+    "CapacitorUpdater": {
+      "autoUpdate": true
     }
   },
   "server": {

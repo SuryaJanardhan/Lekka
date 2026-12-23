@@ -38,6 +38,15 @@ try {
     (client.default || client).createRoot(host).render(React.createElement(Fixture));
   });
   const input = page.getByLabel('Message AI', { exact: true });
+  await input.fill('Food last month');
+  await page.getByRole('button', { name: 'Browse AI skills' }).click();
+  await page.getByRole('listbox').waitFor();
+  assert.equal(await input.inputValue(), 'Food last month');
+  await page.getByRole('option').filter({ hasText: '@spending' }).click();
+  assert.equal(await input.inputValue(), '@spending Food last month');
+  await input.press('Enter');
+  assert.equal(await page.evaluate(() => window.sent), '@spending Food last month');
+  await page.evaluate(() => { delete window.sent; });
   await input.fill('@'); await page.getByRole('listbox').waitFor(); assert.equal(await page.getByRole('option').count(), 7);
   await input.fill('@r'); assert.equal(await page.getByRole('option').count(), 2);
   await input.press('ArrowDown'); await input.press('Enter'); assert.equal((await input.inputValue()).trim(), '@rules'); assert.equal(await page.evaluate(() => window.sent), undefined);
